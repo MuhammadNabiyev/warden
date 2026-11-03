@@ -65,14 +65,14 @@ Rovo chat / MCP client
 ```bash
 cd app/warden-agent
 npm install
-npm test                      # 13 Vitest unit and property tests (fast-check)
+npm test                      # 16 Vitest unit and property tests (fast-check)
 forge deploy -e development
 forge install --site <your-site>.atlassian.net --product jira -e development
 ```
 
 ### Black-box tests
 
-`scripts/policy-server.mjs` serves the policy engine over HTTP on port 4747 with no Jira access, so external tools can test the exact code that runs in Forge.
+`scripts/policy-server.mjs` serves the policy engine and the ledger export over HTTP on port 4747 with no Jira access, so external tools can test the exact code that runs in Forge.
 
 ```bash
 node scripts/policy-server.mjs
