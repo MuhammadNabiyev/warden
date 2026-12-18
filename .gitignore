@@ -3,3 +3,5 @@ node_modules
 .forge
 /graft/
 video-out/
+.vitest/
+__pycache__/

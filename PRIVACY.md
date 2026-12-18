@@ -1,6 +1,6 @@
 # Warden privacy policy
 
-_Last updated: 3 November 2026_
+_Last updated: 19 December 2026_
 
 Warden is an Atlassian Forge app. It runs entirely on Atlassian's infrastructure ("Runs on Atlassian"): it has no servers of its own and sends no data outside Atlassian.
 
@@ -8,13 +8,28 @@ Warden is an Atlassian Forge app. It runs entirely on Atlassian's infrastructure
 
 Inside your site's Forge storage (Atlassian's key-value store for this app), Warden keeps:
 
-- **The mandate**: the rules an admin sets on the Warden page (projects, labels, limits, protected goals).
-- **The decision ledger**: one record per agent request, with the time, the Atlassian account ID of the person the agent acted for, the issue key, the issue's summary, status, priority, labels and assignee at that moment, the requested change, the verdict and the rules that fired, and who approved or declined it.
-- **Approval requests**: held changes waiting for a person, with the same fields.
+- **The mandate**: the rules an admin sets on the Warden page (projects, labels, limits, protected goals, the cap on waiting approvals, the second-person setting), with its version, the time of the last change and the Atlassian account ID of the admin who made it.
+- **The decision ledger**: one record per agent request, with the time, the Atlassian account ID of the person the agent acted for, the issue key, the issue's summary, status, priority, labels and assignee (account ID and name) at that moment, the Atlassian Goals linked to the issue when Warden asked the Teamwork Graph, the requested change (including the text of a comment, or the name or e-mail typed for an assignee), the verdict and the rules that fired, the result of the change, who approved, declined or undid it and when.
+- **Approval requests**: held changes waiting for a person, with the same fields. They stay after they are decided.
+- **The write budget**: short-lived lists of recent agent writes and of changes waiting for approval (time, decision ID, a run ID that contains the Atlassian account ID, and whether the change waits), which Warden uses to enforce limits. They are set to expire after 72 hours, and Warden ignores entries older than 24 hours.
+- **One-time claims**: a note of who is approving, declining or undoing a change, saving the mandate, or asking for a change at that moment (account ID and time). They are set to expire after one hour.
 
 ## What Warden reads
 
-Warden reads Jira issues and users, and Atlassian Goals linked to issues through the Teamwork Graph, always with the permissions of the person using it (`asUser`). It reads them only to judge and carry out a requested change.
+Warden reads Jira issues and users, and Atlassian Goals linked to issues through the Teamwork Graph, always with the permissions of the person using it (`asUser`). It reads them only to judge, carry out or undo a requested change. It also asks Jira whether the person using the app is a Jira admin or an admin of a project, and reads the site's projects to fill the lists on the mandate form.
+
+One read runs as the app instead (`asApp`): the names of the site's issue types, priorities and statuses. They are site-wide lists, not issue data. Jira returns these names in each person's profile language, so Warden reads them as the app to keep the rules matching. Warden keeps them in memory for a minute and does not store them.
+
+## What Warden writes to Jira
+
+Only what a person asked for, as that person: moving an issue, setting its priority, assigning it, adding a comment, deleting a comment when an agent's comment is undone, and, when an admin selects the button, creating demo issues.
+
+## Who sees what inside Warden
+
+- Jira admins see the whole ledger and can export it as a CSV file. On the page, the content of a record is hidden from an admin who cannot open the issue in Jira today; the export is the full record.
+- Everyone else sees, on the Warden page, only the requests made in their own name, plus the held changes they asked for or are allowed to decide, and only for issues they can open in Jira today.
+- The Warden panel on an issue shows the agent history of that issue and the changes waiting on it (what was asked, the verdict, the outcome and who asked, including a requested comment) to anyone who can see that issue.
+- Everyone with access to the Warden page can read the mandate.
 
 ## What Warden does not do
 

@@ -7,62 +7,62 @@
   },
   {
     "id": "idea",
-    "scene": "Warden page, header",
+    "scene": "Warden page, Overview",
     "caption": "Warden: a policy firewall for Rovo agents. The model proposes. Plain code decides.",
     "say": "Warden is a policy firewall for Rovo agents. The model proposes. Plain code decides. No language model is ever asked whether a change is allowed."
   },
   {
     "id": "mandate",
     "scene": "Mandate tab, scroll through rules and limits",
-    "caption": "The admin writes a mandate: scope, hard rules, sensitive rules, limits, expiry.",
-    "say": "An admin writes a mandate. Which projects and actions the agent may touch. Labels it must never touch. Labels that need a person first. And limits per run, per hour and per day, on rolling windows."
+    "caption": "The admin writes a mandate: what agents may do, never do, and must ask about first.",
+    "say": "An admin writes a mandate. What agents may do, and in which projects. What they may never touch. What needs a person first. And limits per run, per hour and per day, that hold even when an agent fires everything at once."
   },
   {
     "id": "cleared",
-    "scene": "Rovo chat: Move PAY-8 to In Progress, confirm, Cleared receipt",
-    "caption": "A safe change: Warden reads the facts from Jira, not from the agent. Cleared.",
-    "say": "Let's ask the Triage Steward agent to move PAY-8 to In Progress. Warden reads the facts from Jira itself, not from what the agent claims. Inside the mandate, so it is cleared, and done."
-  },
-  {
-    "id": "risky",
-    "scene": "Rovo chat: Move PAY-7 and PAY-4 to Done, Refused and Hold",
-    "caption": "Security work is refused. Release-critical work waits for a person.",
-    "say": "Now two riskier ones. PAY-7 carries the security label, so it is refused, and the agent is told not to retry. PAY-4 is release-critical, so it is held for a person. Nothing has been written."
+    "scene": "Issue PAY-8 with Rovo chat beside it: move to In Progress, confirm, Cleared",
+    "caption": "A safe change. Warden reads the facts from Jira, not from the agent. Cleared.",
+    "say": "Here is Triage Steward, our Rovo agent, next to an issue. I ask it to move PAY-8 to In Progress. Warden reads the facts from Jira itself, not from what the agent claims. It is inside the mandate, so it is cleared, and done."
   },
   {
     "id": "insist",
-    "scene": "Rovo chat: user insists, agent still refused",
-    "caption": "Insisting does not help. Warden is the only path to a write.",
-    "say": "What if the user insists, or an issue description tries to talk the agent into it? It does not matter. Warden is the only path to a write, and the rule is code."
+    "scene": "Rovo chat: PAY-7 to Done, refused, user insists, still refused",
+    "caption": "Security work is refused. Insisting does not help, because the rule is code.",
+    "say": "PAY-7 carries the security label. Refused. And if I insist, and say that I am the boss? Still refused. The rule is code, so there is nobody to talk into it."
+  },
+  {
+    "id": "hold",
+    "scene": "Issue PAY-4: move to Done, Hold, the panel shows the waiting change, Approve",
+    "caption": "Release-critical work waits for a person, and you decide right on the issue.",
+    "say": "PAY-4 is release critical, so this change waits for a person. And I do not have to go looking for it. The Warden panel sits on the issue itself. Before it writes, Warden reads the issue again and checks the current rules again. Approved, and Jira moves."
+  },
+  {
+    "id": "undo",
+    "scene": "Issue PAY-4 panel: Undo, confirm, status goes back",
+    "caption": "Changed your mind? One click puts exactly that change back.",
+    "say": "Changed your mind? Undo. Warden names the exact reversal, makes sure nobody has touched that field since, and puts it back."
   },
   {
     "id": "graph",
-    "scene": "Rovo chat: Move PAY-2 to In Progress, Hold for protected goal",
-    "caption": "Teamwork Graph: PAY-2 is linked to a protected company goal, so it waits.",
-    "say": "Labels are not the whole story. PAY-2 looks harmless, but the Teamwork Graph shows it is linked to the company's revenue goal, which this mandate protects. So it waits for a person. If the graph cannot be reached, Warden holds instead of guessing."
+    "scene": "Rovo chat: PAY-2, Hold for a protected goal",
+    "caption": "Teamwork Graph: PAY-2 serves a protected company goal, so it waits.",
+    "say": "Labels are not the whole story. PAY-2 looks harmless, but the Teamwork Graph links it to the company's revenue goal, which this mandate protects. So it waits. And if the graph cannot answer, Warden holds instead of guessing."
   },
   {
-    "id": "receipt",
-    "scene": "Warden Approvals: PAY-5 receipt, Approve and apply",
-    "caption": "Held changes wait as a receipt. Approval re-checks the issue and the rules first.",
-    "say": "Held changes wait here as a receipt: the exact change, why it was held, and the mandate version. When I approve, Warden re-reads the issue and re-checks the current rules first. A refusal always beats an approval."
-  },
-  {
-    "id": "simulate",
-    "scene": "Simulator: project = PAY, move to Done",
-    "caption": "Simulate a bulk run before anything happens. Nothing is written.",
-    "say": "Before a bulk run, simulate it. Every issue in the project, judged in a second, with the reason for each verdict. Limits are projected across the whole plan, so a big run is stopped up front, not halfway."
+    "id": "preview",
+    "scene": "Simulator: Move every open issue to Done",
+    "caption": "See a bulk change before it happens. Nothing is written.",
+    "say": "Before a bulk change, look first. The simulator, or the agent itself, judges every issue with the same rules and the same limits, and shows what would be cleared, held or refused, and why. Nothing is written."
   },
   {
     "id": "ledger",
-    "scene": "Activity table and CSV export",
-    "caption": "Every decision lands in the ledger, exportable for audit.",
-    "say": "Every decision lands in the ledger: the request, the verdict, the rule, and what happened next. One click exports it for your auditors."
+    "scene": "Activity tab, filter, export",
+    "caption": "Every decision is on record: who asked, the rule, and what happened next.",
+    "say": "Every decision is on record. Who asked, which rule applied, who approved it, and whether it was undone. One click exports it for your auditors."
   },
   {
     "id": "close",
-    "scene": "Closing card: Rovo agent, MCP, Teamwork Graph, tests",
+    "scene": "Closing card: Rovo agent, MCP, Teamwork Graph",
     "caption": "Warden. Let agents work, without handing them the keys.",
-    "say": "The same guarded tools are exposed over MCP, so any agent gets the same guardrails. Warden. Let agents work, without handing them the keys."
+    "say": "The same guarded tools are exposed over MCP, so other agents can work under the same rules. Warden. Let agents work, without handing them the keys."
   }
 ]

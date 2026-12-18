@@ -12,8 +12,9 @@
 import api from "@forge/api";
 
 const GOALS_QUERY = `
-  query warden_WorkItemGoals($id: ID!) {
-    jiraWorkItemGoals(id: $id, first: 25) {
+  query warden_WorkItemGoals($id: ID!, $after: String) {
+    jiraWorkItemGoals(id: $id, first: 25, after: $after) {
+      pageInfo { hasNextPage endCursor }
       edges {
         node {
           __typename
@@ -23,6 +24,9 @@ const GOALS_QUERY = `
     }
   }
 `;
+
+/** 100 goals on one work item. Past that the answer is incomplete, so the change waits for a person. */
+const MAX_PAGES = 4;
 
 /** The ARI (Atlassian Resource Identifier) of a Jira work item. */
 export const workItemAri = (cloudId, issueId) => `ari:cloud:jira:${cloudId}:issue/${issueId}`;
@@ -34,11 +38,18 @@ export const workItemAri = (cloudId, issueId) => `ari:cloud:jira:${cloudId}:issu
 export async function linkedGoals(cloudId, issueId) {
   if (!cloudId || !issueId) return { ok: false, error: "Missing site or issue id." };
   try {
-    const res = await api.asUser().requestTeamworkGraph(GOALS_QUERY, { id: workItemAri(cloudId, issueId) });
-    const json = typeof res?.json === "function" ? await res.json() : res;
-    if (json?.errors?.length) return { ok: false, error: json.errors.map((e) => e.message).join("; ").slice(0, 300) };
-    const edges = json?.data?.jiraWorkItemGoals?.edges || [];
-    return { ok: true, goals: edges.map((e) => e.node).filter(Boolean).map((n) => ({ id: n.id, name: n.name || n.id })) };
+    const goals = [];
+    let after = null;
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+      const res = await api.asUser().requestTeamworkGraph(GOALS_QUERY, { id: workItemAri(cloudId, issueId), after });
+      const json = typeof res?.json === "function" ? await res.json() : res;
+      if (json?.errors?.length) return { ok: false, error: json.errors.map((e) => e.message).join("; ").slice(0, 300) };
+      const found = json?.data?.jiraWorkItemGoals;
+      goals.push(...(found?.edges || []).map((e) => e.node).filter(Boolean).map((n) => ({ id: n.id, name: n.name || n.id })));
+      if (!found?.pageInfo?.hasNextPage) return { ok: true, goals };
+      after = found.pageInfo.endCursor;
+    }
+    return { ok: false, error: `${goals.length} goals are linked to this work item, more than Warden can check.` };
   } catch (e) {
     return { ok: false, error: e.message };
   }

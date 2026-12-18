@@ -18,18 +18,20 @@ const STORY = [
 
 const BATCH = Array.from({ length: 16 }, (_, i) => ({ summary: `Reconcile settlement batch #${String(i + 1).padStart(2, "0")}`, type: "Task", priority: "Medium", labels: ["settlement"] }));
 
+/** Creates the demo issues in one request, so a slow site cannot leave the page waiting. */
 export async function seedDemo(projectKey) {
   const types = await jira.issueTypeNames(projectKey);
   const pick = (wanted) => (types.includes(wanted) ? wanted : types.find((t) => t === "Task") || types.find((t) => !/epic|sub/i.test(t)) || types[0]);
-  const created = [];
-  for (const issue of [...STORY, ...BATCH]) {
-    try {
-      created.push(await jira.createIssue(projectKey, { ...issue, type: pick(issue.type) }));
-    } catch (e) {
-      // Some projects hide the priority field; retry without it rather than failing the seed.
-      if (/priority/i.test(e.message)) created.push(await jira.createIssue(projectKey, { ...issue, priority: undefined, type: pick(issue.type) }));
-      else throw e;
-    }
+  const issues = [...STORY, ...BATCH].map((i) => ({ ...i, type: pick(i.type) }));
+  try {
+    const { keys, failed } = await jira.createIssues(projectKey, issues);
+    if (failed === 0) return keys;
+    if (keys.length > 0) throw Object.assign(new Error(`Jira created ${keys.length} issues and refused ${failed}.`), { partial: true });
+  } catch (e) {
+    // Some projects hide the priority field or use other names; try once more without it.
+    if (e.partial || !/priority/i.test(e.message)) throw e;
   }
-  return created;
+  const { keys, failed } = await jira.createIssues(projectKey, issues.map((i) => ({ ...i, priority: undefined })));
+  if (failed > 0) throw new Error(`Jira created ${keys.length} issues and refused ${failed}.`);
+  return keys;
 }

@@ -1,6 +1,6 @@
 **Warden’s strongest pitch: “Give your Jira agent a mandate—and prove it stays inside it.”** Target Jira administrators and engineering leads who want agent triage without granting unchecked write access.
 
-I read [docs/SPEC.md](D:/Tests/test123/warden/docs/SPEC.md). Two corrections first:
+I read [docs/SPEC.md](SPEC.md). Two corrections first:
 
 - Use your stated **UI Kit + `nodejs24.x`** constraints; the spec still says Custom UI/Node 22.
 - A `security` label configured as blocked must produce **Refused**, including when another rule would produce Hold. Use `release-critical` for the approval example.

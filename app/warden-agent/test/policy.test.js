@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { defaultMandate, sanitizeMandate } from "../src/policy/defaults.js";
+import { defaultMandate, expiryIn, expiryState, sanitizeMandate } from "../src/policy/defaults.js";
 import { ACTION_KINDS, evaluate, evaluatePlan } from "../src/policy/evaluate.js";
 
 const NOW = new Date("2026-11-10T12:00:00Z");
@@ -67,6 +67,73 @@ describe("evaluate", () => {
   it("a refusal always wins over a hold", () => {
     expect(evaluate(mandate(), proposal({ labels: ["release-critical", "security"] }), [], NOW).decision).toBe("deny");
   });
+
+  it("holds a status Jira counts as Done when the mandate holds Done", () => {
+    const released = proposal({ toStatus: "Released", toCategory: "done" });
+    const v = evaluate(mandate(), released, [], NOW);
+    expect(codes(v)).toEqual(["SENSITIVE_STATUS"]);
+    expect(v.reasons[0].message).toMatch(/Released counts as Done/);
+    expect(evaluate(mandate({ holdStatuses: ["Closed"] }), released, [], NOW).decision).toBe("allow");
+    expect(evaluate(mandate(), proposal({ toStatus: "Review", toCategory: "indeterminate" }), [], NOW).decision).toBe("allow");
+  });
+
+  it("names the status itself, once, when it is held by name and by category", () => {
+    const v = evaluate(mandate(), proposal({ toStatus: "Done", toCategory: "done" }), [], NOW);
+    expect(v.reasons).toHaveLength(1);
+    expect(v.reasons[0].message).toMatch(/Moving work to Done/);
+  });
+
+  it("holds lowering a Highest priority, and looks at the old priority only for set_priority", () => {
+    const set = (priority, fromPriority) => evaluate(mandate(), proposal({ kind: "set_priority", priority, fromPriority }), [], NOW);
+    expect(codes(set("High", "highest "))).toEqual(["SENSITIVE_PRIORITY"]);
+    expect(set("High", "Highest").reasons[0].message).toMatch(/Lowering the priority from Highest/);
+    expect(set("Highest", "Highest").reasons).toHaveLength(1);
+    expect(set("Highest", "Highest").reasons[0].message).toMatch(/Setting priority to Highest/);
+    expect(set("High", "Medium").decision).toBe("allow");
+    expect(set("High", undefined).decision).toBe("allow");
+    expect(evaluate(mandate(), proposal({ fromPriority: "Highest" }), [], NOW).decision).toBe("allow");
+  });
+
+  it("ignores case and outer spaces in every list an admin typed", () => {
+    const m = mandate({ projects: [" pay "], blockedLabels: [" Security "], protectedTypes: [" EPIC "], holdLabels: [" Release-Critical "], holdPriorities: [" HIGHEST "], holdStatuses: [" DONE "] });
+    expect(evaluate(m, proposal(), [], NOW).decision).toBe("allow");
+    expect(codes(evaluate(m, proposal({ labels: [" SECURITY "] }), [], NOW))).toEqual(["BLOCKED_LABEL"]);
+    expect(codes(evaluate(m, proposal({ issueType: "epic " }), [], NOW))).toEqual(["PROTECTED_ISSUE_TYPE"]);
+    expect(codes(evaluate(m, proposal({ labels: ["release-critical"] }), [], NOW))).toEqual(["SENSITIVE_LABEL"]);
+    expect(codes(evaluate(m, proposal({ kind: "set_priority", priority: "highest" }), [], NOW))).toEqual(["SENSITIVE_PRIORITY"]);
+    expect(codes(evaluate(m, proposal({ toStatus: " done" }), [], NOW))).toEqual(["SENSITIVE_STATUS"]);
+  });
+});
+
+describe("the approval queue cap", () => {
+  const needsPerson = proposal({ labels: ["release-critical"] });
+
+  it("refuses a change that needs a person once maxPending changes already wait", () => {
+    const m = mandate({ maxPending: 2 });
+    expect(evaluate(m, needsPerson, [], NOW, 1).decision).toBe("hold");
+    const full = evaluate(m, needsPerson, [], NOW, 2);
+    expect(full.decision).toBe("deny");
+    expect(codes(full)).toEqual(["APPROVAL_QUEUE_FULL"]);
+    expect(full.reasons[0].message).toMatch(/2 changes already wait for one \(the cap is 2\)/);
+    expect(evaluate(mandate({ maxPending: 0 }), needsPerson, [], NOW, 0).decision).toBe("deny");
+  });
+
+  it("adds the held changes in the budget to those that waited, and counts nothing else in it", () => {
+    const m = mandate({ maxPending: 3 });
+    const slot = (held) => ({ at: NOW.toISOString(), runId: "other", held });
+    const heldSlots = [slot(true), slot(true)];
+    expect(evaluate(m, needsPerson, heldSlots, NOW, 1).decision).toBe("deny");
+    expect(evaluate(m, needsPerson, heldSlots, NOW, 0).decision).toBe("hold");
+    expect(evaluate(m, needsPerson, [...heldSlots, slot(false), slot(undefined)], NOW, 0).decision).toBe("hold");
+    expect(evaluate(m, needsPerson, [slot(false), slot(false), slot(false)], NOW, 0).decision).toBe("hold");
+    const full = evaluate(m, needsPerson, heldSlots, NOW, 1);
+    expect(full.reasons[0].message).toMatch(/3 changes already wait for one \(the cap is 3\)/);
+  });
+
+  it("never blocks a change that needs no person, and has no cap on a mandate without one", () => {
+    expect(evaluate(mandate({ maxPending: 0 }), proposal(), [], NOW, 99).decision).toBe("allow");
+    expect(evaluate(mandate({ maxPending: undefined }), needsPerson, [], NOW, 1000).decision).toBe("hold");
+  });
 });
 
 describe("evaluatePlan", () => {
@@ -81,6 +148,15 @@ describe("evaluatePlan", () => {
     const plan = evaluatePlan(mandate({ holdAboveRun: 100 }), items, [], NOW);
     expect(plan.filter((p) => p.verdict.decision === "allow")).toHaveLength(10);
   });
+
+  it("stops adding to the approval queue at the cap, and counts only held changes", () => {
+    const held = proposal({ labels: ["release-critical"] });
+    const decisions = (items, waiting) => evaluatePlan(mandate({ maxPending: 3, holdAboveRun: 100 }), items, [], NOW, waiting).map((p) => p.verdict.decision);
+    expect(decisions([held, held, held], 1)).toEqual(["hold", "hold", "deny"]);
+    expect(decisions([held, proposal(), held, held, held], 0)).toEqual(["hold", "allow", "hold", "hold", "deny"]);
+    const refused = evaluatePlan(mandate({ maxPending: 1, holdAboveRun: 100 }), [held, held], [], NOW)[1].verdict;
+    expect(codes(refused)).toEqual(["APPROVAL_QUEUE_FULL"]);
+  });
 });
 
 describe("sanitizeMandate", () => {
@@ -92,6 +168,46 @@ describe("sanitizeMandate", () => {
     expect(ok.mandate.version).toBe(prev.version + 1);
     expect(sanitizeMandate({ ...prev, limits: { perHour: 100, perDay: 10, perRun: 5 } }, prev).error).toMatch(/hourly/);
     expect(sanitizeMandate({ ...prev, expiresAt: "soon" }, prev).error).toMatch(/expiry/);
+  });
+
+  it("accepts maxPending from 0 to 200 and otherwise keeps the previous value", () => {
+    const prev = mandate({ maxPending: 12 });
+    const pending = (maxPending) => sanitizeMandate({ ...prev, maxPending }, prev).mandate.maxPending;
+    expect([0, 7, "7", 200].map(pending)).toEqual([0, 7, 7, 200]);
+    expect([201, -1, 2.5, "many", undefined].map(pending)).toEqual([12, 12, 12, 12, 12]);
+    const older = mandate({ maxPending: undefined });
+    expect(sanitizeMandate({ ...older }, older).mandate.maxPending).toBe(25);
+  });
+
+  it("takes secondPerson only as a real boolean", () => {
+    const second = (input, previous) => sanitizeMandate({ ...mandate(), secondPerson: input }, mandate({ secondPerson: previous })).mandate.secondPerson;
+    expect([second(true, false), second(false, true)]).toEqual([true, false]);
+    expect([second("yes", false), second("yes", true), second(undefined, true), second(undefined, undefined)]).toEqual([false, true, true, false]);
+  });
+
+  it("caps the daily limit at 1000 and keeps the previous one above that", () => {
+    const prev = mandate();
+    const limits = (over) => sanitizeMandate({ ...prev, limits: { ...prev.limits, ...over } }, prev);
+    expect(limits({ perDay: 1000 }).mandate.limits.perDay).toBe(1000);
+    expect(limits({ perDay: 1001 }).mandate.limits.perDay).toBe(prev.limits.perDay);
+    expect(limits({ perHour: 1000, perDay: 1000 }).mandate.limits).toMatchObject({ perHour: 1000, perDay: 1000 });
+  });
+});
+
+describe("expiryIn and expiryState", () => {
+  it("adds whole days and reports the days left, rounded up", () => {
+    expect(expiryIn(30, NOW)).toBe("2026-12-10T12:00:00.000Z");
+    expect(expiryState({ expiresAt: expiryIn(30, NOW) }, NOW)).toEqual({ expired: false, expiresInDays: 30 });
+    expect(expiryState({ expiresAt: "2026-11-11T00:00:00Z" }, NOW)).toEqual({ expired: false, expiresInDays: 1 });
+    expect(expiryState({ expiresAt: "2026-11-12T00:00:00Z" }, NOW)).toEqual({ expired: false, expiresInDays: 2 });
+  });
+
+  it("is expired only after the expiry moment, as evaluate reads it", () => {
+    const past = new Date(NOW.getTime() - 1).toISOString();
+    expect(expiryState({ expiresAt: NOW.toISOString() }, NOW)).toEqual({ expired: false, expiresInDays: 0 });
+    expect(evaluate(mandate({ expiresAt: NOW.toISOString() }), proposal(), [], NOW).decision).toBe("allow");
+    expect(expiryState({ expiresAt: past }, NOW)).toEqual({ expired: true, expiresInDays: 0 });
+    expect(codes(evaluate(mandate({ expiresAt: past }), proposal(), [], NOW))).toContain("MANDATE_EXPIRED");
   });
 });
 
@@ -132,6 +248,18 @@ describe("evaluate (properties)", () => {
         const low = evaluate(mandate(), p, usage(Math.min(a, b)), NOW).decision;
         const high = evaluate(mandate(), p, usage(Math.max(a, b)), NOW).decision;
         if (low === "deny") expect(high).toBe("deny");
+      }),
+    );
+  });
+
+  it("more changes waiting never make a verdict more permissive: a held change never becomes cleared", () => {
+    const rank = { allow: 0, hold: 1, deny: 2 };
+    fc.assert(
+      fc.property(arbProposal, fc.integer({ min: 0, max: 40 }), fc.nat(40), fc.nat(40), (p, cap, a, b) => {
+        const m = mandate({ maxPending: cap });
+        const few = evaluate(m, p, [], NOW, Math.min(a, b)).decision;
+        const many = evaluate(m, p, [], NOW, Math.max(a, b)).decision;
+        expect(rank[many]).toBeGreaterThanOrEqual(rank[few]);
       }),
     );
   });

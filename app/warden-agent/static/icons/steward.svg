@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+  <title>Triage Steward</title>
+  <rect x="1" y="1" width="22" height="22" rx="6" fill="midnightblue"/>
+  <path d="M7 7h10v7a5 5 0 0 1-10 0V7Z" fill="lavender"/>
+  <path d="M10 6h4" stroke="lavender" stroke-width="2" stroke-linecap="round"/>
+  <path d="M10 11v2m4-2v2" stroke="midnightblue" stroke-width="2" stroke-linecap="round"/>
+  <path d="M10 16h4" stroke="midnightblue" stroke-width="1.5" stroke-linecap="round"/>
+</svg>

@@ -3,7 +3,7 @@
  * Accepts the ledger shape ({ verdict: { decision, reasons } }) and the flat shape
  * ({ verdict: "deny", reasons }) that external tools tend to send.
  */
-const COLUMNS = ["decided_at", "decision_id", "source", "actor", "issue", "action", "change", "verdict", "rules", "outcome", "approved_by", "approved_at", "mandate_version", "error"];
+const COLUMNS = ["decided_at", "decision_id", "source", "actor", "issue", "action", "change", "verdict", "rules", "outcome", "approved_by", "approved_at", "mandate_version", "error", "undone_by", "undone_at"];
 
 /** RFC 4180 quoting; a leading = + - @ is neutralised so spreadsheets never run a cell as a formula. */
 export function csvCell(value) {
@@ -30,6 +30,8 @@ export function ledgerCsv(entries) {
       e.approvedAt,
       e.mandateVersion,
       e.error,
+      e.undoneBy,
+      e.undoneAt,
     ]);
   // Every record, the last included, ends with CRLF so exports can be appended and concatenated.
   return [COLUMNS, ...rows].map((r) => `${r.map(csvCell).join(",")}\r\n`).join("");

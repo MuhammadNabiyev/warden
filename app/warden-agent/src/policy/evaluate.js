@@ -19,8 +19,9 @@ export const ACTION_KINDS = ["transition", "assign", "comment", "set_priority"];
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-/** Case-insensitive membership check, because Jira labels and names are user-typed. */
-const has = (list, value) => (list || []).some((v) => String(v).toLowerCase() === String(value).toLowerCase());
+/** Membership check that ignores case and outer spaces, because labels and names are user-typed. */
+const norm = (v) => String(v).trim().toLowerCase();
+const has = (list, value) => (list || []).some((v) => norm(v) === norm(value));
 
 /** Returns the first value of `values` that also appears in `list`, or undefined. */
 const overlap = (list, values) => (values || []).find((v) => has(list, v));
@@ -37,11 +38,13 @@ export const countInRun = (usage, runId) => usage.filter((u) => u.runId === runI
 /**
  * @param {object} mandate   the owner's standing instructions (see defaults.js for the shape)
  * @param {object} proposal  one write the agent wants to make, with facts resolved from Jira
- * @param {Array<{at:string, runId:string}>} usage  executed writes by this mandate
+ * @param {Array<{at:string, runId:string, held?:boolean}>} usage  writes made, or waiting for a
+ *   person (held), under this mandate
  * @param {Date} now
+ * @param {number} waiting  how many held changes already wait for a person
  * @returns {{decision: "allow"|"hold"|"deny", reasons: Array<{code:string, message:string}>}}
  */
-export function evaluate(mandate, proposal, usage, now) {
+export function evaluate(mandate, proposal, usage, now, waiting = 0) {
   const deny = [];
   const hold = [];
 
@@ -77,11 +80,21 @@ export function evaluate(mandate, proposal, usage, now) {
   // 4. Inside the hard limits: does a person need to look first?
   const flagged = overlap(mandate.holdLabels, proposal.labels);
   if (flagged) hold.push({ code: "SENSITIVE_LABEL", message: `${proposal.issueKey} is labelled “${flagged}”, so a person approves first.` });
-  if (proposal.kind === "set_priority" && proposal.priority && has(mandate.holdPriorities, proposal.priority)) {
-    hold.push({ code: "SENSITIVE_PRIORITY", message: `Setting priority to ${proposal.priority} needs approval.` });
+  if (proposal.kind === "set_priority") {
+    // Both directions matter: quietly lowering a Highest issue is as risky as raising one.
+    if (proposal.priority && has(mandate.holdPriorities, proposal.priority)) {
+      hold.push({ code: "SENSITIVE_PRIORITY", message: `Setting priority to ${proposal.priority} needs approval.` });
+    } else if (proposal.fromPriority && has(mandate.holdPriorities, proposal.fromPriority)) {
+      hold.push({ code: "SENSITIVE_PRIORITY", message: `Lowering the priority from ${proposal.fromPriority} needs approval.` });
+    }
   }
-  if (proposal.kind === "transition" && proposal.toStatus && has(mandate.holdStatuses || [], proposal.toStatus)) {
-    hold.push({ code: "SENSITIVE_STATUS", message: `Moving work to ${proposal.toStatus} needs approval.` });
+  if (proposal.kind === "transition" && proposal.toStatus) {
+    // "Done" stands for every status Jira itself counts as done, such as Released or Won't do.
+    if (has(mandate.holdStatuses, proposal.toStatus)) {
+      hold.push({ code: "SENSITIVE_STATUS", message: `Moving work to ${proposal.toStatus} needs approval.` });
+    } else if (proposal.toCategory === "done" && has(mandate.holdStatuses, "Done")) {
+      hold.push({ code: "SENSITIVE_STATUS", message: `${proposal.toStatus} counts as Done in Jira, so moving work there needs approval.` });
+    }
   }
   if (proposal.kind === "assign" && proposal.assigneeOutsideProject) {
     hold.push({ code: "OUTSIDE_ASSIGNEE", message: "Assigning to someone who is not on this project needs approval." });
@@ -96,7 +109,15 @@ export function evaluate(mandate, proposal, usage, now) {
     hold.push({ code: "CONTEXT_UNAVAILABLE", message: "Connected context could not be checked, so a person approves first." });
   }
 
-  return hold.length > 0 ? { decision: "hold", reasons: hold } : { decision: "allow", reasons: [] };
+  if (hold.length === 0) return { decision: "allow", reasons: [] };
+
+  // 5. A person can only review so much. Past the cap an agent may not add to the pile, because a
+  // long queue is approved without reading.
+  const queue = waiting + usage.filter((u) => u.held).length;
+  if (queue >= (mandate.maxPending ?? Infinity)) {
+    return { decision: "deny", reasons: [{ code: "APPROVAL_QUEUE_FULL", message: `This change needs a person, and ${queue} changes already wait for one (the cap is ${mandate.maxPending}).` }] };
+  }
+  return { decision: "hold", reasons: hold };
 }
 
 /**
@@ -104,11 +125,11 @@ export function evaluate(mandate, proposal, usage, now) {
  * Each proposal sees the usage that the earlier proposals in the same plan would add if they ran,
  * so a 40-item plan is refused up front instead of failing halfway through.
  */
-export function evaluatePlan(mandate, proposals, usage, now) {
+export function evaluatePlan(mandate, proposals, usage, now, waiting = 0) {
   const projected = [...usage];
   return proposals.map((proposal) => {
-    const verdict = evaluate(mandate, proposal, projected, now);
-    if (verdict.decision !== "deny") projected.push({ at: now.toISOString(), runId: proposal.runId });
+    const verdict = evaluate(mandate, proposal, projected, now, waiting);
+    if (verdict.decision !== "deny") projected.push({ at: now.toISOString(), runId: proposal.runId, held: verdict.decision === "hold" });
     return { proposal, verdict };
   });
 }
