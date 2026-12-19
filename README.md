@@ -105,7 +105,7 @@ forge install --site <your-site>.atlassian.net --product jira -e development
 
 **Automated:** 209 unit and property-based tests cover the rules, the write path, approvals, rights, undo, other languages, interrupted runs and concurrency, against in-memory stand-ins for Jira and Forge KVS.
 
-**Live, on a real Jira site with Rovo, with the production build, 19 December 2026:** the first screen, a cleared change, a held one, a refused one, an insistent user, a protected goal from the Teamwork Graph, the simulator, approve, decline and undo in the issue panel, the mandate editor and the export. The agent's own bulk preview and renewing an expired mandate were checked the same day on an earlier build.
+**Live, on a real Jira site with Rovo, with the production build, 19 December 2026:** the first screen, a cleared change, a held one, a refused one, an insistent user, a protected goal from the Teamwork Graph, the simulator, approve, decline and undo in the issue panel, an agent comment and its undo, the agent's own bulk preview, the mandate editor and the export. On a second site without Rovo: creating the 24 demo issues and the simulator. Renewing an expired mandate was checked the same day on an earlier build.
 
 **Live, against real Forge KVS:** 30 slot reservations at the same moment with a limit of 10 gave exactly 10 slots, in each of 3 runs, and 10 simultaneous claims gave one winner. A burst of 30 takes 11 to 13 seconds, because slots are taken one after the other. This ran through a temporary button that is not in the repository.
 

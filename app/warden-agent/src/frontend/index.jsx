@@ -462,7 +462,10 @@ function App() {
   const m = state.mandate,
     pending = list(state.approvals),
     ledger = list(state.ledger),
-    firstRun = !list(m.projects).length;
+    firstRun = !list(m.projects).length,
+    // The project for a first proposal: right after setup, and until an agent has asked for something.
+    starter =
+      setupProject || (!firstRun && !ledger.length ? m.projects[0] : null);
   // Changes that wait are listed above with their buttons, so they are not repeated below.
   const waiting = new Set(pending.map((a) => a.decisionId));
   const recent = ledger.filter((e) => !waiting.has(e.id));
@@ -584,11 +587,12 @@ function App() {
                 )
               ) : (
                 <Stack space="space.250">
-                  {setupProject && (
+                  {starter && (
                     <SetupNext
-                      project={setupProject}
+                      project={starter}
                       stopped={isStopped(m)}
                       primary={!pending.length}
+                      onSimulate={() => setTab(3)}
                     />
                   )}
                   {pending.length ? (
@@ -680,7 +684,7 @@ function App() {
                       <MandateMeaning mandate={m} />
                     </Stack>
                   )}
-                  {!firstRun && !setupProject && !isStopped(m) && (
+                  {!firstRun && !starter && !isStopped(m) && (
                     <AskSteward mandate={m} primary={!pending.length} />
                   )}
                 </Stack>

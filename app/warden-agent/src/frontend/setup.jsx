@@ -162,8 +162,9 @@ export function Setup({ mandate, options, busy, act, onDone }) {
 
 // simulate is read-only. Discover an actual issue rather than assuming that a
 // newly installed project's issue numbers match those in the illustration.
-export function SetupNext({ project, stopped, primary = true }) {
-  const [enabled, setEnabled] = useState(false);
+export function SetupNext({ project, stopped, primary = true, onSimulate }) {
+  // null until Jira answers, so neither version of this block flashes.
+  const [enabled, setEnabled] = useState(null);
   const [issue, setIssue] = useState(null);
   const [loading, setLoading] = useState(true);
   const [lookupError, setLookupError] = useState("");
@@ -210,6 +211,25 @@ export function SetupNext({ project, stopped, primary = true }) {
       current = false;
     };
   }, [jql, attempt]);
+  if (enabled === false)
+    return (
+      <Stack space="space.150">
+        <Heading size="medium">See what Warden would decide</Heading>
+        <Text>
+          Rovo is not available on this site, so the agent cannot run here. The
+          simulator gives the same verdicts for your issues in {project}, and
+          writes nothing.
+        </Text>
+        <Inline space="space.150" shouldWrap alignBlock="center">
+          <Button
+            appearance={primary ? "primary" : "default"}
+            onClick={onSimulate}
+          >
+            Open the simulator
+          </Button>
+        </Inline>
+      </Stack>
+    );
   const prompt = issue
     ? `Propose moving ${issue.issueKey} to In Progress through Warden. Explain the verdict and the rule behind it. Leave any held change for a person to decide.`
     : `Find one issue in ${project} where a small change is allowed by the current Warden mandate. Explain the change, then propose it through Warden. Do not bypass the policy check.`;
