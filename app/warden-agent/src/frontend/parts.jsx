@@ -20,7 +20,7 @@ import {
   User,
   xcss,
 } from "@forge/react";
-import { invoke, view } from "@forge/bridge";
+import { invoke } from "@forge/bridge";
 
 export const styles = {
   page: xcss({ width: "100%", maxWidth: "1120px", minWidth: "0px" }),
@@ -218,17 +218,23 @@ export function Requester({ accountId, source, at }) {
   );
 }
 
+const POLL_MS = 15000;
+
 // Keep the last good snapshot through refresh failures. A ref also prevents duplicate clicks.
+// Agents work while the page is open, so it also looks for news quietly, without a spinner.
 export function useSurface(resolver) {
   const [data, setData] = useState(null),
     [refreshing, setRefreshing] = useState(false),
     [error, setError] = useState(null),
     [notice, setNotice] = useState(null),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [written, setWritten] = useState(0);
   const locked = useRef(false),
-    fetching = useRef(null);
+    fetching = useRef(null),
+    turn = useRef(0);
   const load = useCallback(() => {
     if (fetching.current) return fetching.current;
+    turn.current += 1;
     setRefreshing(true);
     const task = (async () => {
       try {
@@ -249,10 +255,28 @@ export function useSurface(resolver) {
   }, [resolver]);
   useEffect(() => {
     load();
-  }, [load]);
+    const timer = setInterval(async () => {
+      const hidden = globalThis.document?.visibilityState === "hidden";
+      if (hidden || locked.current || fetching.current) return;
+      const mine = turn.current;
+      try {
+        const next = await invoke(resolver);
+        // Anything the person did meanwhile is newer than this answer.
+        if (mine !== turn.current || locked.current) return;
+        setData((old) =>
+          JSON.stringify(old) === JSON.stringify(next) ? old : next,
+        );
+        setError(null);
+      } catch {
+        // The next look, or the refresh button, reports a lasting problem.
+      }
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [load, resolver]);
   const act = async (name, payload, success, refresh = true) => {
     if (locked.current) return null;
     locked.current = true;
+    turn.current += 1;
     setBusy(true);
     setNotice(null);
     try {
@@ -261,24 +285,7 @@ export function useSurface(resolver) {
         throw new Error(result.message || "The action could not be completed.");
       const message = result?.message || success || "Change saved.";
       setNotice({ ok: true, message });
-      if (resolver === "getIssue" && ["approve", "undo"].includes(name)) {
-        void (async () => {
-          try {
-            await view.refresh();
-          } catch {
-            setNotice((current) =>
-              current?.ok && current.message === message
-                ? {
-                    ok: true,
-                    message:
-                      message +
-                      " Jira’s fields could not refresh. Reload the issue to update them.",
-                  }
-                : current,
-            );
-          }
-        })();
-      }
+      if (["approve", "undo"].includes(name)) setWritten((n) => n + 1);
       if (refresh) await load();
       return result;
     } catch (e) {
@@ -299,6 +306,7 @@ export function useSurface(resolver) {
     error,
     notice,
     busy,
+    written,
     load,
     act,
     clearNotice: () => setNotice(null),

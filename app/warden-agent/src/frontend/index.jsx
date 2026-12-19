@@ -46,6 +46,7 @@ import {
 } from "./parts";
 import MandateEditor from "./mandate";
 import Simulator from "./simulator";
+import { Setup, SetupNext } from "./setup";
 
 const emptyOptions = {
   projects: [],
@@ -180,136 +181,6 @@ function MandateState({ mandate: m, usage, admin, busy, act, load }) {
         {refresh}
       </Inline>
     </SectionMessage>
-  );
-}
-
-function Setup({ mandate, options, admin, busy, act }) {
-  const [project, setProject] = useState(null);
-  const [demoProject, setDemoProject] = useState(null);
-  const [confirm, setConfirm] = useState(false);
-  return (
-    <Box xcss={styles.panel}>
-      <Stack space="space.300">
-        <Stack space="space.100">
-          <Heading size="medium">Choose where the agent may work</Heading>
-          <Text>No projects allowed. Every agent write is refused.</Text>
-          <Inline space="space.200" shouldWrap>
-            <Text size="small">Cleared: written</Text>
-            <Text size="small">Hold: waits for a person</Text>
-            <Text size="small">Refused: nothing written</Text>
-          </Inline>
-        </Stack>
-        {admin ? (
-          <Stack space="space.300">
-            <Stack space="space.150">
-              <Heading size="small">Use an existing project</Heading>
-              <Field id="setup-project" label="Allowed project">
-                <Select
-                  id="setup-project"
-                  isDisabled={busy}
-                  options={options.projects.map((p) => ({
-                    value: p.key,
-                    label: `${p.name} (${p.key})`,
-                  }))}
-                  value={project}
-                  onChange={setProject}
-                  placeholder="Search projects"
-                />
-              </Field>
-              <Inline>
-                <Button
-                  appearance={isStopped(mandate) ? "default" : "primary"}
-                  isDisabled={busy || !project}
-                  onClick={() =>
-                    act(
-                      "saveMandate",
-                      { mandate: { ...mandate, projects: [project.value] } },
-                      `${project.value} is now allowed.`,
-                    )
-                  }
-                >
-                  Allow this project
-                </Button>
-              </Inline>
-              <Text size="small" color="color.text.subtle">
-                Uses existing issues. The other mandate rules stay in place.
-              </Text>
-            </Stack>
-            <Stack space="space.150">
-              <Heading size="small">
-                Or try all three verdicts with demo issues
-              </Heading>
-              <Text size="small">
-                Choose an existing test project. Warden creates 24 real issues
-                and allows that project. This usually takes about 15 seconds.
-              </Text>
-              <Field id="demo-project" label="Test project">
-                <Select
-                  id="demo-project"
-                  isDisabled={busy}
-                  options={options.projects.map((p) => ({
-                    value: p.key,
-                    label: `${p.name} (${p.key})`,
-                  }))}
-                  value={demoProject}
-                  onChange={(o) => {
-                    setDemoProject(o);
-                    setConfirm(false);
-                  }}
-                  placeholder="Choose a test project"
-                />
-              </Field>
-              <Inline>
-                <Button
-                  isDisabled={busy || !demoProject}
-                  onClick={() => setConfirm(true)}
-                >
-                  Create 24 demo issues…
-                </Button>
-              </Inline>
-              {confirm && (
-                <Stack space="space.100">
-                  <Text weight="bold">
-                    Create 24 real issues in {demoProject?.value}?
-                  </Text>
-                  <Inline space="space.100" shouldWrap>
-                    <Button
-                      isDisabled={busy}
-                      onClick={async () => {
-                        const res = await act(
-                          "seedDemo",
-                          { projectKey: demoProject.value },
-                          "Demo issues created and project allowed.",
-                        );
-                        if (res) setConfirm(false);
-                      }}
-                    >
-                      {busy
-                        ? "Creating issues…"
-                        : "Create in this test project"}
-                    </Button>
-                    <Button isDisabled={busy} onClick={() => setConfirm(false)}>
-                      Cancel
-                    </Button>
-                  </Inline>
-                </Stack>
-              )}
-            </Stack>
-            {!options.projects.length && (
-              <Text size="small" color="color.text.warning">
-                No projects are available from Jira. Check your project access,
-                then reload Jira choices.
-              </Text>
-            )}
-          </Stack>
-        ) : (
-          <Text>
-            Ask a Jira admin to allow an existing project or create a demo in a
-            test project.
-          </Text>
-        )}
-      </Stack>
-    </Box>
   );
 }
 
@@ -546,6 +417,7 @@ function App() {
   const { data: state, busy, refreshing, load, act } = surface;
   const [tab, setTab] = useState(0),
     [undo, setUndo] = useState(null),
+    [setupProject, setSetupProject] = useState(null),
     [, setClock] = useState(Date.now());
   const admin = Boolean(state?.viewer?.isAdmin);
   const choices = useOptions(admin || tab === 3);
@@ -603,12 +475,17 @@ function App() {
   const choicesNotice =
     admin &&
     !choices.busy &&
-    (firstRun || tab === 2 || tab === 3) &&
-    (choices.error || Object.values(choices.options).some((v) => !v.length)) ? (
+    (firstRun ? tab === 0 : tab === 2 || tab === 3) &&
+    (firstRun
+      ? choices.error || (!choices.busy && !choices.options.projects.length)
+      : choices.error ||
+        Object.values(choices.options).some((v) => !v.length)) ? (
       <Inline space="space.100" shouldWrap alignBlock="center">
         <Text size="small" color="color.text.subtle">
           {choices.error ||
-            "Some Jira choices are unavailable. Existing values are kept."}
+            (firstRun
+              ? "No projects available. Check your Jira project access."
+              : "Some Jira choices are unavailable. Existing values are kept.")}
         </Text>
         <Button
           appearance="subtle"
@@ -620,34 +497,39 @@ function App() {
         </Button>
       </Inline>
     ) : null;
+  const setupReminder = (
+    <Inline space="space.100" alignBlock="center" shouldWrap>
+      <Text size="small" color="color.text.subtle">
+        {admin
+          ? "Choose a project to set up Warden."
+          : "A Jira admin needs to set up Warden."}
+      </Text>
+      <Button appearance="subtle" spacing="compact" onClick={() => setTab(0)}>
+        Go to setup
+      </Button>
+    </Inline>
+  );
   return (
     <Box xcss={styles.page}>
       <Stack space="space.150">
-        <MandateState
-          mandate={m}
-          usage={state.usage}
-          admin={admin}
-          busy={busy || refreshing}
-          act={act}
-          load={load}
-        />
-        {!admin && (
+        {(!firstRun || isStopped(m)) && (
+          <MandateState
+            mandate={m}
+            usage={state.usage}
+            admin={admin}
+            busy={busy || refreshing}
+            act={act}
+            load={load}
+          />
+        )}
+        {!admin && !firstRun && (
           <Text size="small" color="color.text.subtle">
             Read-only mandate. Showing your requests and held changes you may
             decide.
           </Text>
         )}
         {notice}
-        {firstRun && (
-          <Setup
-            mandate={m}
-            options={choices.options}
-            admin={admin}
-            busy={busy || refreshing}
-            act={act}
-          />
-        )}
-        {choicesNotice}
+        {!firstRun && choicesNotice}
         <Tabs
           id="warden-tabs"
           selected={tab}
@@ -662,145 +544,204 @@ function App() {
           </TabList>
           <TabPanel>
             <Box xcss={styles.tab}>
-              <Stack space="space.250">
-                {pending.length ? (
-                  <Stack space="space.100">
-                    <Heading size="medium">
-                      {pending.length}{" "}
-                      {pending.length === 1 ? "change needs" : "changes need"} a
-                      decision
-                    </Heading>
-                    {pending.map((a, i) => (
-                      <Approval
-                        key={a.id}
-                        item={a}
-                        busy={busy || refreshing}
+              {firstRun ? (
+                admin ? (
+                  <Stack space="space.200">
+                    {setupProject ? (
+                      <Stack space="space.150">
+                        <Text size="small">
+                          Setup succeeded. Reload the mandate to continue.
+                        </Text>
+                        <Inline>
+                          <Button
+                            isDisabled={busy || refreshing}
+                            onClick={load}
+                          >
+                            Reload mandate
+                          </Button>
+                        </Inline>
+                      </Stack>
+                    ) : (
+                      <Setup
+                        mandate={m}
+                        options={choices.options}
+                        busy={busy || refreshing || choices.busy}
                         act={act}
-                        stopped={isStopped(m)}
-                        primary={
-                          i ===
-                          pending.findIndex((request) => request.canDecide)
-                        }
+                        onDone={(project) => {
+                          setSetupProject(project);
+                          setTab(0);
+                        }}
                       />
-                    ))}
+                    )}
+                    {choicesNotice}
                   </Stack>
                 ) : (
                   <Text size="small" color="color.text.subtle">
-                    No changes waiting for approval.
+                    Warden checks agent proposals against fixed rules. A Jira
+                    admin needs to allow a project before agents can make
+                    changes.
                   </Text>
-                )}
-                <Stack space="space.100">
-                  <Inline
-                    spread="space-between"
-                    alignBlock="center"
-                    shouldWrap
-                    space="space.100"
-                  >
-                    <Heading size="small">Recent agent activity</Heading>
-                    <Inline space="space.100" shouldWrap>
-                      <Button
-                        appearance="subtle"
-                        spacing="compact"
-                        onClick={() => setTab(3)}
-                      >
-                        Simulator
-                      </Button>
-                      <Button
-                        appearance="subtle"
-                        spacing="compact"
-                        onClick={() => setTab(1)}
-                      >
-                        View all activity
-                      </Button>
-                    </Inline>
-                  </Inline>
-                  {ledger.length ? (
+                )
+              ) : (
+                <Stack space="space.250">
+                  {setupProject && (
+                    <SetupNext
+                      project={setupProject}
+                      stopped={isStopped(m)}
+                      primary={!pending.length}
+                    />
+                  )}
+                  {pending.length ? (
                     <Stack space="space.100">
-                      <VerdictSummary counts={counts} />
-                      {recent.slice(0, 6).map((e) => (
-                        <HistoryEntry
-                          key={e.id}
-                          entry={e}
+                      <Heading size="medium">
+                        {pending.length}{" "}
+                        {pending.length === 1 ? "change needs" : "changes need"}{" "}
+                        a decision
+                      </Heading>
+                      {pending.map((a, i) => (
+                        <Approval
+                          key={a.id}
+                          item={a}
                           busy={busy || refreshing}
-                          onUndo={setUndo}
+                          act={act}
+                          stopped={isStopped(m)}
+                          primary={
+                            i ===
+                            pending.findIndex((request) => request.canDecide)
+                          }
                         />
                       ))}
                     </Stack>
                   ) : (
                     <Text size="small" color="color.text.subtle">
-                      No agent requests recorded yet.
+                      No changes waiting for approval.
                     </Text>
                   )}
-                </Stack>
-                {!firstRun && (
                   <Stack space="space.100">
                     <Inline
                       spread="space-between"
-                      shouldWrap
                       alignBlock="center"
+                      shouldWrap
                       space="space.100"
                     >
-                      <Heading size="small">Current rules</Heading>
-                      <Button
-                        appearance="subtle"
-                        spacing="compact"
-                        onClick={() => setTab(2)}
-                      >
-                        View mandate
-                      </Button>
+                      <Heading size="small">Recent agent activity</Heading>
+                      <Inline space="space.100" shouldWrap>
+                        <Button
+                          appearance="subtle"
+                          spacing="compact"
+                          onClick={() => setTab(3)}
+                        >
+                          Simulator
+                        </Button>
+                        <Button
+                          appearance="subtle"
+                          spacing="compact"
+                          onClick={() => setTab(1)}
+                        >
+                          View all activity
+                        </Button>
+                      </Inline>
                     </Inline>
-                    <MandateMeaning mandate={m} />
+                    {ledger.length ? (
+                      <Stack space="space.100">
+                        <VerdictSummary counts={counts} />
+                        {recent.slice(0, 6).map((e) => (
+                          <HistoryEntry
+                            key={e.id}
+                            entry={e}
+                            busy={busy || refreshing}
+                            onUndo={setUndo}
+                          />
+                        ))}
+                      </Stack>
+                    ) : (
+                      <Text size="small" color="color.text.subtle">
+                        No agent requests recorded yet.
+                      </Text>
+                    )}
                   </Stack>
-                )}
-                {!firstRun && !isStopped(m) && (
-                  <AskSteward mandate={m} primary={!pending.length} />
-                )}
-              </Stack>
+                  {!firstRun && (
+                    <Stack space="space.100">
+                      <Inline
+                        spread="space-between"
+                        shouldWrap
+                        alignBlock="center"
+                        space="space.100"
+                      >
+                        <Heading size="small">Current rules</Heading>
+                        <Button
+                          appearance="subtle"
+                          spacing="compact"
+                          onClick={() => setTab(2)}
+                        >
+                          View mandate
+                        </Button>
+                      </Inline>
+                      <MandateMeaning mandate={m} />
+                    </Stack>
+                  )}
+                  {!firstRun && !setupProject && !isStopped(m) && (
+                    <AskSteward mandate={m} primary={!pending.length} />
+                  )}
+                </Stack>
+              )}
             </Box>
           </TabPanel>
           <TabPanel>
             <Box xcss={styles.tab}>
-              <Activity
-                ledger={ledger}
-                admin={admin}
-                busy={busy || refreshing}
-                act={act}
-                onUndo={setUndo}
-              />
+              {firstRun ? (
+                setupReminder
+              ) : (
+                <Activity
+                  ledger={ledger}
+                  admin={admin}
+                  busy={busy || refreshing}
+                  act={act}
+                  onUndo={setUndo}
+                />
+              )}
             </Box>
           </TabPanel>
           <TabPanel>
             <Box xcss={styles.tab}>
-              <MandateEditor
-                mandate={m}
-                usage={state.usage}
-                options={choices.options}
-                admin={admin}
-                busy={busy || refreshing}
-                act={act}
-                load={load}
-                clearNotice={surface.clearNotice}
-                notice={surface.notice}
-                stopped={isStopped(m)}
-              />
+              {firstRun ? (
+                setupReminder
+              ) : (
+                <MandateEditor
+                  mandate={m}
+                  usage={state.usage}
+                  options={choices.options}
+                  admin={admin}
+                  busy={busy || refreshing}
+                  act={act}
+                  load={load}
+                  clearNotice={surface.clearNotice}
+                  notice={surface.notice}
+                  stopped={isStopped(m)}
+                />
+              )}
             </Box>
           </TabPanel>
           <TabPanel>
             <Box xcss={styles.tab}>
-              <Simulator
-                key={
-                  m.version +
-                  ":" +
-                  m.status +
-                  ":" +
-                  m.expiresAt +
-                  ":" +
-                  m.projects?.[0]
-                }
-                project={m.projects?.[0]}
-                options={choices.options}
-                stopped={isStopped(m)}
-              />
+              {firstRun ? (
+                setupReminder
+              ) : (
+                <Simulator
+                  key={
+                    m.version +
+                    ":" +
+                    m.status +
+                    ":" +
+                    m.expiresAt +
+                    ":" +
+                    m.projects?.[0]
+                  }
+                  project={m.projects?.[0]}
+                  options={choices.options}
+                  stopped={isStopped(m)}
+                />
+              )}
             </Box>
           </TabPanel>
         </Tabs>

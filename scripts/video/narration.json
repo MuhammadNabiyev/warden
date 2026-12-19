@@ -49,7 +49,7 @@
   },
   {
     "id": "preview",
-    "scene": "Simulator: Move every open issue to Done",
+    "scene": "Simulator: move every open issue to In Progress",
     "caption": "See a bulk change before it happens. Nothing is written.",
     "say": "Before a bulk change, look first. The simulator, or the agent itself, judges every issue with the same rules and the same limits, and shows what would be cleared, held or refused, and why. Nothing is written."
   },

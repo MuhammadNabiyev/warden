@@ -1,8 +1,8 @@
-"""Cuts the raw screen recording into narrated scenes and joins them into the demo video.
+"""Cuts the raw screen recordings into narrated scenes and joins them into the demo video.
 
     python scripts/video/build-video.py
 
-Inputs (in video-out/): raw2.mp4 (screen recording with the real cursor), narration/<id>.mp3 + durations.json.
+Inputs (in video-out/): raw3/<clip>.mkv (screen recordings with the real cursor), narration/<id>.mp3 + durations.json.
 Output: video-out/warden-demo.mp4 (1920x1080, H.264 + AAC, narration only, no music).
 """
 import json
@@ -25,27 +25,28 @@ FONT_L = "C\\:/Windows/Fonts/segoeuil.ttf"
 INK, PAPER, AMBER = "0x1B1F27", "0xF6F4EF", "0xB7791F"
 LEAD, TAIL = 0.35, 0.65  # silence before and after each narration line
 
-# Crops of the 1920x1080 recording (screen pixels; the Jira sidebar ends at x=467). Each keeps 16:9.
-# Every crop stays clear of the orange automation glow along the screen edges.
-FULL = "crop=1888:1062:14:12"
-PAGE = "crop=1424:801:474:74"  # the Warden page without the Jira sidebar and top bar
-RECEIPT = "crop=1424:801:474:210"  # lower, so the receipt's buttons stay in frame
-ROVO = "crop=1440:810:470:145"  # the Warden page and the Rovo panel, low enough to show the chat input
+# Crops of the 1920x1080 recordings. Each keeps 16:9 and leaves the text large enough to read.
+FULL = "crop=1920:1080:0:0"
+PAGE = "crop=1424:801:0:66"  # the Warden page
+LOWER = "crop=1424:801:0:250"  # the Warden page, further down
+MID = "crop=1600:900:320:66"  # an issue with its dialog, panel and Rovo
+CHAT = "crop=1344:756:576:66"  # the issue's fields and Rovo
+PANEL = "crop=1344:756:576:324"  # the Warden panel on the issue and Rovo
 
-# scene id -> (crop, [(source in, source out), ...]) in seconds of raw2.mp4
+# scene id -> [(clip, source in, source out, crop), ...]
 SCENES = {
-    "idea": (FULL, [(729.0, 743.0)]),
-    "mandate": (PAGE, [(15.5, 30.0), (62.0, 80.0)]),
-    "cleared": (ROVO, [(792.0, 802.0), (811.5, 813.5), (827.0, 830.5), (838.0, 845.0)]),
-    "risky": (ROVO, [(863.0, 870.5), (878.0, 880.0), (900.0, 905.0), (917.0, 926.0), (950.0, 956.0)]),
-    "insist": (ROVO, [(958.5, 970.0), (972.5, 984.0)]),
-    "graph": (ROVO, [(1000.5, 1012.0), (1017.5, 1019.5), (1031.0, 1034.0), (1041.5, 1051.0), (1077.0, 1081.0)]),
-    "receipt": (RECEIPT, [(1082.0, 1110.0)]),
-    "simulate": (PAGE, [(1131.0, 1134.5), (1146.0, 1160.0), (1187.0, 1194.0)]),
-    "ledger": (PAGE, [(1224.0, 1234.0), (1245.0, 1253.0)]),
+    "idea": [("idea", 0.5, 14.0, PAGE)],
+    "mandate": [("mandate", 2.5, 12.0, PAGE), ("mandate", 14.5, 24.3, LOWER), ("mandate3", 1.5, 6.0, LOWER)],
+    "cleared": [("cleared", 3.5, 7.2, FULL), ("cleared", 10.8, 14.6, CHAT), ("cleared", 23.3, 29.0, CHAT), ("cleared2", 0.6, 6.0, FULL)],
+    "insist": [("insist", 2.8, 6.0, FULL), ("insist", 10.6, 13.0, CHAT), ("insist", 22.5, 26.5, CHAT), ("insist2", 2.8, 6.4, CHAT), ("insist2", 11.6, 16.0, CHAT)],
+    "hold": [("hold", 2.8, 6.0, FULL), ("hold", 10.8, 13.4, CHAT), ("hold", 18.8, 25.0, PANEL), ("hold2", 1.0, 4.6, PANEL), ("hold3", 1.2, 6.8, PANEL), ("hold3", 10.0, 13.5, FULL)],
+    "undo": [("undo", 0.8, 9.0, MID), ("undo", 12.0, 14.3, MID), ("undo2", 1.0, 3.5, MID)],
+    "graph": [("graph", 3.0, 6.6, FULL), ("graph", 10.6, 14.0, CHAT), ("graph", 19.6, 27.0, CHAT), ("graph", 34.0, 39.0, PANEL)],
+    "preview": [("preview", 1.5, 9.4, PAGE), ("preview", 10.2, 14.0, PAGE), ("preview", 20.0, 24.3, PAGE)],
+    "ledger": [("ledger", 0.8, 14.2, PAGE)],
 }
 MAX_SPEED = 1.6  # faster than this and typing and cursor moves stop looking human
-ORDER = ["hook", "idea", "mandate", "cleared", "risky", "insist", "graph", "receipt", "simulate", "ledger", "close"]
+ORDER = ["hook", "idea", "mandate", "cleared", "insist", "hold", "undo", "graph", "preview", "ledger", "close"]
 
 
 def run(args):
@@ -66,7 +67,7 @@ SW, SH, SX, SY = 1680, 945, 120, 26
 def frame_filter(sid):
     f = text_file(f"cap-{sid}", LINES[sid]["caption"])
     return (
-        f"scale={SW}:{SH}:flags=lanczos,pad=1920:1080:{SX}:{SY}:color={PAPER},"
+        f"pad=1920:1080:{SX}:{SY}:color={PAPER},"
         f"drawbox=x={SX - 1}:y={SY - 1}:w={SW + 2}:h={SH + 2}:color=0xD6D1C6:t=1,"
         f"drawtext=fontfile='{FONT}':textfile='{f}':fontcolor={INK}:fontsize=36:"
         f"x=(w-text_w)/2:y={SY + SH}+(1080-{SY + SH}-text_h)/2"
@@ -81,34 +82,38 @@ def audio_inputs(sid, length):
 
 
 def build_scene(sid):
-    crop, parts = SCENES[sid]
-    source = sum(b - a for a, b in parts)
+    parts = SCENES[sid]
+    source = sum(end - start for _, start, end, _ in parts)
     length = max(DUR[sid] + LEAD + TAIL, source / MAX_SPEED)
-    speed = source / length
-    chains = [f"[0:v]trim={a}:{b},setpts=PTS-STARTPTS[p{i}]" for i, (a, b) in enumerate(parts)]
+    speed = max(1.0, source / length)  # a short scene holds its last frame instead of slowing down
+    inputs, chains = [], []
+    for i, (clip, start, end, crop) in enumerate(parts):
+        inputs += ["-ss", str(start), "-t", str(end - start), "-i", str(OUT / "raw3" / f"{clip}.mkv")]
+        chains.append(f"[{i}:v]{crop},scale={SW}:{SH}:flags=lanczos,fps=30,setpts=PTS-STARTPTS,format=yuv420p[p{i}]")
     joined = "".join(f"[p{i}]" for i in range(len(parts)))
-    look = f"{crop}," if crop else ""
     video = (
-        f"{joined}concat=n={len(parts)}:v=1:a=0,{look}"
+        f"{joined}concat=n={len(parts)}:v=1:a=0,"
         f"setpts=PTS/{speed:.4f},fps=30,tpad=stop_mode=clone:stop_duration=5,trim=0:{length:.3f},"
         f"{frame_filter(sid)},format=yuv420p[v]"
     )
     a_in, a_chain = audio_inputs(sid, length)
+    a_chain = a_chain.replace("[1:a]", f"[{len(parts)}:a]")
     out = WORK / f"{sid}.mp4"
-    run(["-i", str(OUT / "raw2.mp4"), *a_in, "-filter_complex", ";".join([*chains, video, a_chain]),
+    run([*inputs, *a_in, "-filter_complex", ";".join([*chains, video, a_chain]),
          "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "slow", "-crf", "18",
          "-c:a", "aac", "-b:a", "192k", "-r", "30", str(out)])
     print(f"{sid}: {source:.1f}s source -> {length:.1f}s ({speed:.2f}x)")
     return out
 
 
-def build_card(sid, lines):
-    """Title and closing cards: warm paper background, ink type, one amber rule."""
+def build_card(sid, bar, lines):
+    """Opening and closing cards: warm paper background, ink type, one amber rule. A line appears as it is said."""
     length = DUR[sid] + LEAD + TAIL
-    draws = [f"drawbox=x=160:y=470:w=6:h=150:color={AMBER}:t=fill"]
-    for i, (text, font, size, color, y) in enumerate(lines):
+    draws = [f"drawbox=x=160:y={bar[0]}:w=6:h={bar[1]}:color={AMBER}:t=fill"]
+    for i, (text, font, size, color, y, at) in enumerate(lines):
         f = text_file(f"card-{sid}-{i}", text)
-        draws.append(f"drawtext=fontfile='{font}':textfile='{f}':fontcolor={color}:fontsize={size}:x=200:y={y}")
+        fade = f":alpha='clip((t-{at})/0.35,0,1)'" if at else ""
+        draws.append(f"drawtext=fontfile='{font}':textfile='{f}':fontcolor={color}:fontsize={size}:x=200:y={y}{fade}")
     video = (
         f"color=c={PAPER}:s=1920x1080:r=30:d={length:.3f}[bg];[bg]{','.join(draws)},"
         f"fade=t=in:st=0:d=0.4,fade=t=out:st={length - 0.4:.3f}:d=0.4,format=yuv420p[v]"
@@ -126,17 +131,18 @@ def main():
     clips = []
     for sid in ORDER:
         if sid == "hook":
-            clips.append(build_card("hook", [
-                ("Warden", FONT_B, 120, INK, 455),
-                ("A policy firewall for Rovo agents in Jira", FONT_L, 52, INK, 610),
-                ("The model proposes. Plain code decides.", FONT, 34, AMBER, 700),
+            clips.append(build_card("hook", (392, 296), [
+                ("Rovo agents can now change Jira for you.", FONT_B, 72, INK, 380, 0),
+                ("That is also the scary part.", FONT_B, 72, AMBER, 472, 4.0),
+                ("One confident agent can close a customer escalation,", FONT_L, 46, INK, 592, 6.7),
+                ("or touch a security ticket, in seconds.", FONT_L, 46, INK, 650, 9.7),
             ]))
         elif sid == "close":
-            clips.append(build_card("close", [
-                ("Warden", FONT_B, 120, INK, 455),
-                ("Let agents work, without handing them the keys.", FONT_L, 52, INK, 610),
-                ("Rovo agent  ·  MCP  ·  Teamwork Graph  ·  Atlassian Forge", FONT, 32, AMBER, 700),
-                ("github.com/MuhammadNabiyev/warden", FONT, 30, "0x5B616E", 760),
+            clips.append(build_card("close", (470, 150), [
+                ("Warden", FONT_B, 120, INK, 455, 0),
+                ("Let agents work, without handing them the keys.", FONT_L, 52, INK, 610, 8.4),
+                ("Rovo agent  ·  MCP  ·  Teamwork Graph  ·  Atlassian Forge", FONT, 32, AMBER, 700, 0),
+                ("github.com/MuhammadNabiyev/warden", FONT, 30, "0x5B616E", 760, 0),
             ]))
         else:
             clips.append(build_scene(sid))

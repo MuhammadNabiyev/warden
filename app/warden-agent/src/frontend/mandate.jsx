@@ -14,6 +14,7 @@ import {
   Textfield,
   Toggle,
 } from "@forge/react";
+import { invoke } from "@forge/bridge";
 import { Field, kinds, list, MandateMeaning, styles, when } from "./parts";
 
 export function Picker({
@@ -141,6 +142,7 @@ export default function MandateEditor({
   }));
   const [graphKey, setGraphKey] = useState(""),
     [graph, setGraph] = useState(null),
+    [checking, setChecking] = useState(false),
     [saving, setSaving] = useState(false),
     [saveFailed, setSaveFailed] = useState(false),
     [failureMessage, setFailureMessage] = useState(""),
@@ -457,18 +459,23 @@ export default function MandateEditor({
             />
           </Field>
           <Button
-            isDisabled={busy || !graphKey.trim()}
+            isDisabled={busy || checking || !graphKey.trim()}
             onClick={async () => {
-              const res = await act(
-                "checkGraph",
-                { issueKey: graphKey.trim() },
-                "Linked goals checked.",
-                false,
-              );
-              if (res) setGraph(res.message);
+              setChecking(true);
+              setGraph(null);
+              try {
+                const res = /** @type {any} */ (
+                  await invoke("checkGraph", { issueKey: graphKey.trim() })
+                );
+                setGraph(res?.message);
+              } catch (e) {
+                setGraph(e.message || "Could not check the goals. Try again.");
+              } finally {
+                setChecking(false);
+              }
             }}
           >
-            Check linked goals
+            {checking ? "Checking…" : "Check linked goals"}
           </Button>
         </Inline>
         {graph && <Text size="small">{graph}</Text>}

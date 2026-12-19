@@ -1,4 +1,4 @@
-﻿import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import ForgeReconciler, {
   Box,
   Button,
@@ -9,6 +9,7 @@ import ForgeReconciler, {
   Stack,
   Text,
 } from "@forge/react";
+import { view } from "@forge/bridge";
 import {
   Approval,
   HistoryEntry,
@@ -25,10 +26,17 @@ import {
 } from "./parts";
 
 function IssuePanel() {
-  const { data, error, notice, busy, refreshing, load, act } =
+  const { data, error, notice, busy, refreshing, written, load, act } =
     useSurface("getIssue");
   const [undo, setUndo] = useState(null),
     [showAll, setShowAll] = useState(false);
+  // Jira redraws its own fields on refresh and closes this panel with them, so
+  // the confirmation gets a moment first, and an open dialog is never cut off.
+  useEffect(() => {
+    if (!written || busy || undo) return;
+    const timer = setTimeout(() => view.refresh().catch(() => {}), 5000);
+    return () => clearTimeout(timer);
+  }, [written, busy, undo]);
   const feedback =
     notice || error ? (
       <Stack space="space.100">

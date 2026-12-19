@@ -3,13 +3,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const graph = vi.hoisted(() => ({ ask: vi.fn() }));
 vi.mock("@forge/api", () => ({ default: { asUser: () => ({ requestTeamworkGraph: graph.ask }) } }));
 
-const { linkedGoals, protectedMatch, workItemAri } = await import("../src/graph.js");
+const { linkedGoals, protectedMatch, retry, workItemAri } = await import("../src/graph.js");
+retry.pauses = [1, 1];
 
 const goal = (id, name) => ({ node: { __typename: "AtlassianGoal", id, name } });
 const page = (goals, endCursor = null) => ({ data: { jiraWorkItemGoals: { pageInfo: { hasNextPage: Boolean(endCursor), endCursor }, edges: goals } } });
 const asResponse = (json) => ({ json: async () => json });
 
-beforeEach(() => graph.ask.mockReset());
+beforeEach(() => {
+  graph.ask.mockReset();
+});
 
 describe("goals linked to a work item", () => {
   it("asks about the work item by its ARI, as the person, and returns the goals", async () => {
@@ -60,14 +63,21 @@ describe("goals linked to a work item", () => {
     expect(await linkedGoals("", "9001")).toEqual({ ok: false, error: "Missing site or issue id." });
     expect(await linkedGoals("site-1", undefined)).toEqual({ ok: false, error: "Missing site or issue id." });
     expect(graph.ask).not.toHaveBeenCalled();
-    graph.ask.mockResolvedValueOnce({ errors: [{ message: "Not allowed" }, { message: "Try later" }] });
+    graph.ask.mockResolvedValue({ errors: [{ message: "Not allowed" }, { message: "Try later" }] });
     expect(await linkedGoals("site-1", "9001")).toEqual({ ok: false, error: "Not allowed; Try later" });
-    graph.ask.mockRejectedValueOnce(new Error("graph is down"));
+    graph.ask.mockRejectedValue(new Error("graph is down"));
     expect(await linkedGoals("site-1", "9001")).toEqual({ ok: false, error: "graph is down" });
+    expect(graph.ask).toHaveBeenCalledTimes(6); // three tries each, never more
+  });
+
+  it("asks once more after a passing failure, so a harmless change does not wait for a person", async () => {
+    graph.ask.mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce(page([goal("g1", "Launch")]));
+    expect(await linkedGoals("site-1", "9001")).toEqual({ ok: true, goals: [{ id: "g1", name: "Launch" }] });
+    expect(graph.ask).toHaveBeenCalledTimes(2);
   });
 
   it("gives up on the whole lookup when a later page fails, instead of returning the goals so far", async () => {
-    graph.ask.mockResolvedValueOnce(page([goal("g1", "Launch")], "c1")).mockRejectedValueOnce(new Error("timeout"));
+    graph.ask.mockResolvedValueOnce(page([goal("g1", "Launch")], "c1")).mockRejectedValue(new Error("timeout"));
     expect(await linkedGoals("site-1", "9001")).toEqual({ ok: false, error: "timeout" });
   });
 });

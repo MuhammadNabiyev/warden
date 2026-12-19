@@ -53,7 +53,7 @@ The Warden page is open to everyone in Jira, so every call checks the person fir
 ### Write path (`src/guard.js`)
 1. Check that the issue key is one key such as PAY-12 (`NOT_AN_ISSUE_KEY` otherwise). Read the facts from Jira (never from the agent's words).
 2. Resolve the change: find the Jira step the agent means (by status name, then by button name), the user, the priority. A comment may have at most 5,000 characters. The policy judges the status the issue would land in and its category.
-3. Ask the Teamwork Graph about protected goals, if the mandate lists any. It follows all pages up to 100 goals. If the graph cannot answer, or there are more, the change is held (`CONTEXT_UNAVAILABLE`).
+3. Ask the Teamwork Graph about protected goals, if the mandate lists any. It follows all pages up to 100 goals. A failed call is repeated up to three times. If the graph still cannot answer, or there are more goals, the change is held (`CONTEXT_UNAVAILABLE`).
 4. If the same change already waits and would still be held, return that request (no new slot).
 5. Judge and take a slot in one atomic step (`reserveWrite`). A slot is taken for a change that is cleared or held and can really be made. Cleared and held changes both use the hourly, daily and per-run limits.
 6. Refused: record it. Not possible (no such status, person, priority or step; nothing to change; too long): record it, no slot used.
